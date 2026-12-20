@@ -1,0 +1,24 @@
+[project]
+name = "platos-cave-sim"
+version = "0.1.0"
+description = "Terminal-based, object-oriented computational epistemology and multi-level reductive world simulation"
+requires-python = ">=3.9"
+dependencies = [
+    "numpy>=1.24",
+    "rich>=13.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4",
+]
+
+[project.scripts]
+platos-cave = "platos_cave.cli:main"
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["platos_cave*"]

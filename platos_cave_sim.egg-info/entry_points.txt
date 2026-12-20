@@ -1,0 +1,2 @@
+[console_scripts]
+platos-cave = platos_cave.cli:main
