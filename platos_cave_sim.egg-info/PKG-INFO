@@ -1,9 +1,0 @@
-Metadata-Version: 2.4
-Name: platos-cave-sim
-Version: 0.1.0
-Summary: Terminal-based, object-oriented computational epistemology and multi-level reductive world simulation
-Requires-Python: >=3.9
-Requires-Dist: numpy>=1.24
-Requires-Dist: rich>=13.0
-Provides-Extra: dev
-Requires-Dist: pytest>=7.4; extra == "dev"

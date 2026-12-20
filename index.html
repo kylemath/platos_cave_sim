@@ -1,0 +1,1461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PLATO-84 // Sandboxed Computational Epistemology Terminal</title>
+<style>
+  :root {
+    --bg: #050a06;
+    --bezel: #1b1d1c;
+    --bezel-hi: #2b2f2d;
+    --bezel-lo: #0d0f0e;
+    --fg: #33ff66;
+    --fg-dim: #1c8f3a;
+    --glow: rgba(51, 255, 102, 0.32);
+    --scanline: rgba(0, 0, 0, 0.28);
+    --led-on: #33ff66;
+    --led-warn: #ffb000;
+  }
+  body.theme-amber {
+    --bg: #0b0702;
+    --fg: #ffb000;
+    --fg-dim: #9a6700;
+    --glow: rgba(255, 176, 0, 0.34);
+    --led-on: #ffb000;
+  }
+  body.theme-cyan {
+    --bg: #03090d;
+    --fg: #4de8ff;
+    --fg-dim: #1c7c91;
+    --glow: rgba(77, 232, 255, 0.34);
+    --led-on: #4de8ff;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: radial-gradient(circle at 50% 35%, #161817 0%, #090a0a 70%, #030404 100%);
+    color: var(--fg);
+    font-family: "JetBrains Mono", "Fira Code", "SF Mono", Menlo, Consolas, monospace;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .workstation {
+    width: min(1280px, 98vw);
+    height: min(880px, 96vh);
+    background: linear-gradient(160deg, var(--bezel-hi) 0%, var(--bezel) 45%, var(--bezel-lo) 100%);
+    border-radius: 22px;
+    padding: 16px 20px 14px 20px;
+    box-shadow:
+      0 28px 80px rgba(0,0,0,0.85),
+      inset 0 2px 3px rgba(255,255,255,0.08),
+      inset 0 -3px 6px rgba(0,0,0,0.7);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border: 1px solid #303432;
+  }
+
+  .bezel-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 6px;
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    color: #9ba39e;
+    text-transform: uppercase;
+    user-select: none;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+  .badge {
+    background: #101312;
+    border: 1px solid #39403c;
+    color: var(--fg);
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 10px;
+    text-shadow: 0 0 6px var(--glow);
+  }
+  .leds { display: flex; align-items: center; gap: 14px; }
+  .led-item { display: flex; align-items: center; gap: 6px; font-size: 10px; }
+  .led {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #222; box-shadow: inset 0 1px 2px rgba(0,0,0,0.8);
+  }
+  .led.on { background: var(--led-on); box-shadow: 0 0 8px var(--led-on), 0 0 2px #fff; }
+  .led.busy {
+    background: var(--led-warn); box-shadow: 0 0 8px var(--led-warn);
+    animation: blink 0.55s infinite alternate;
+  }
+  @keyframes blink { from { opacity: 0.45; } to { opacity: 1; } }
+
+  .crt-housing {
+    flex: 1; min-height: 0;
+    background: #040605;
+    border-radius: 16px;
+    padding: 9px;
+    box-shadow:
+      inset 0 8px 24px rgba(0,0,0,0.95),
+      inset 0 0 0 2px #0f1210,
+      0 1px 0 rgba(255,255,255,0.06);
+    position: relative;
+    overflow: hidden;
+  }
+  .crt-screen {
+    width: 100%; height: 100%;
+    background: radial-gradient(ellipse at center, color-mix(in srgb, var(--bg) 85%, #111) 0%, var(--bg) 100%);
+    border-radius: 10px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: inset 0 0 65px rgba(0,0,0,0.82);
+  }
+  body.scanlines .crt-screen::after {
+    content: ""; position: absolute; inset: 0;
+    background: repeating-linear-gradient(
+      to bottom, transparent 0px, transparent 2px, var(--scanline) 3px, var(--scanline) 4px
+    );
+    pointer-events: none; z-index: 4;
+  }
+  .crt-screen::before {
+    content: ""; position: absolute; inset: 0;
+    background: radial-gradient(ellipse at center, transparent 62%, rgba(0,0,0,0.5) 100%);
+    pointer-events: none; z-index: 5;
+  }
+
+  .term-output {
+    flex: 1; min-height: 0; overflow-y: auto;
+    padding: 12px 14px 6px 14px;
+    font-size: 11.6px;
+    line-height: 1.24;
+    white-space: pre;
+    color: var(--fg);
+    text-shadow: 0 0 5px var(--glow);
+    scrollbar-width: thin;
+    scrollbar-color: var(--fg-dim) transparent;
+  }
+  .term-log-line { margin: 2px 0; white-space: pre-wrap; }
+  .dim { color: var(--fg-dim); }
+  .hi { color: #e8fff0; font-weight: 700; }
+  .c-emp { color: #4dff88; }
+  .c-kuhn { color: #e67aff; }
+  .c-dogm { color: #ff6666; }
+  .c-prag { color: #ffd24d; }
+  .c-sea { color: #2864b8; }
+  .c-shal { color: #36a8cc; }
+  .c-val { color: #45e67a; }
+  .c-pln { color: #26994c; }
+  .c-hi { color: #c7a642; }
+  .c-mtn { color: #e2e8f0; font-weight: 700; }
+  .c-dsrt { color: #8c7a48; }
+  .c-warn { color: #ffb84d; }
+  .c-err { color: #ff5c5c; }
+  .c-cyan { color: #5ce6ff; }
+
+  .dash-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 10px;
+  }
+  .dash-box {
+    border: 1px solid color-mix(in srgb, var(--fg-dim) 65%, transparent);
+    border-radius: 5px;
+    padding: 6px 9px;
+    background: rgba(0, 0, 0, 0.25);
+  }
+  .dash-title {
+    color: var(--fg);
+    font-weight: 700;
+    border-bottom: 1px dashed color-mix(in srgb, var(--fg-dim) 50%, transparent);
+    margin-bottom: 5px;
+    padding-bottom: 2px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .events-box {
+    margin-top: 8px;
+    border: 1px solid color-mix(in srgb, var(--fg-dim) 55%, transparent);
+    border-radius: 5px;
+    padding: 5px 9px;
+    background: rgba(0, 0, 0, 0.25);
+  }
+
+  .prompt-bar {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 14px 9px 14px;
+    border-top: 1px solid color-mix(in srgb, var(--fg-dim) 35%, transparent);
+    background: rgba(0, 0, 0, 0.38);
+    z-index: 6;
+  }
+  .prompt-label {
+    color: var(--fg); font-weight: 700; font-size: 12px;
+    text-shadow: 0 0 6px var(--glow); white-space: nowrap;
+  }
+  #cmd-input {
+    flex: 1; background: transparent; border: none; outline: none;
+    color: var(--fg); font-family: inherit; font-size: 12px;
+    caret-color: var(--fg); text-shadow: 0 0 5px var(--glow);
+  }
+  #cmd-input::placeholder { color: var(--fg-dim); opacity: 0.65; }
+
+  .bezel-controls {
+    display: flex; flex-wrap: wrap; align-items: center;
+    justify-content: space-between; gap: 6px; padding: 2px 4px 0 4px;
+  }
+  .btn-group { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .hw-btn {
+    background: linear-gradient(180deg, #2b2f2d 0%, #1c1f1e 100%);
+    color: #cfd6d2;
+    border: 1px solid #3c423f;
+    border-bottom: 2px solid #0b0d0c;
+    border-radius: 5px;
+    padding: 4px 9px;
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    user-select: none;
+  }
+  .hw-btn:hover { border-color: var(--fg); color: var(--fg); box-shadow: 0 0 8px var(--glow); }
+  .hw-btn:active { transform: translateY(1px); }
+  .hw-btn.active { border-color: var(--fg); color: var(--fg); background: #101713; }
+  .hw-btn.danger:hover { border-color: #ff5555; color: #ff6b6b; }
+  .status-readout { font-size: 10.5px; color: #8f9893; letter-spacing: 0.05em; }
+</style>
+</head>
+<body class="scanlines">
+  <div class="workstation">
+    <div class="bezel-top">
+      <div class="brand">
+        <span>PLATO-84 COMPUTATIONAL EPISTEMOLOGY WORKSTATION</span>
+        <span class="badge">SANDBOXED LOCAL TTY0</span>
+      </div>
+      <div class="leds">
+        <div class="led-item"><span class="led on"></span><span>PWR</span></div>
+        <div class="led-item"><span class="led" id="led-sim"></span><span id="sim-state-lbl">IDLE</span></div>
+        <div class="led-item"><span class="led on"></span><span>WASM/JS SANDBOX</span></div>
+      </div>
+    </div>
+
+    <div class="crt-housing">
+      <div class="crt-screen">
+        <div class="term-output" id="term-output"></div>
+        <div class="prompt-bar">
+          <span class="prompt-label">cave@sandbox:~$</span>
+          <input
+            id="cmd-input"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="platos-cave --preset mixed_regimes --origin central --ticks 200  (or 'help')"
+          />
+        </div>
+      </div>
+    </div>
+
+    <div class="bezel-controls">
+      <div class="btn-group">
+        <button class="hw-btn" onclick="quickRun('mixed_regimes')">MIXED REGIMES</button>
+        <button class="hw-btn" onclick="quickRun('kuhn_paradigm_shift')">KUHN SHIFT</button>
+        <button class="hw-btn" onclick="quickRun('pinball_circuit')">PINBALL</button>
+        <button class="hw-btn" onclick="quickRun('dogma_vs_empiricism')">DOGMA/EMP</button>
+        <button class="hw-btn" onclick="quickRun('self_discovery')">SELF DISC</button>
+        <button class="hw-btn" id="btn-origin" onclick="toggleOrigin()">ORIGIN: CENTRAL</button>
+        <button class="hw-btn" onclick="executeCommand('compare --ticks 140')">COMPARE</button>
+        <button class="hw-btn danger" onclick="stopSim()">STOP (^C)</button>
+      </div>
+      <div class="btn-group">
+        <button class="hw-btn" onclick="cycleTheme()">PHOSPHOR</button>
+        <button class="hw-btn active" id="btn-scan" onclick="toggleScanlines()">CRT LINES</button>
+        <span class="status-readout" id="status-readout">TICK 0 | READY</span>
+      </div>
+    </div>
+  </div>
+
+<script>
+// ============================================================================
+// PLATO-84 SANDBOXED BROWSER ENGINE (Self-contained GitHub Pages Edition)
+// Fast TypedArray multi-level reality + biparental 6-job epistemic agents
+// ============================================================================
+
+class PRNG {
+  constructor(seed = 42) { this.s = (seed >>> 0) || 1; }
+  next() {
+    let t = (this.s += 0x6D2B79F5);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  normal(mu = 0, sd = 1) {
+    const u1 = Math.max(1e-7, this.next());
+    const u2 = this.next();
+    return mu + sd * Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  }
+  int(lo, hi) { return lo + Math.floor(this.next() * (hi - lo)); }
+  choice(arr, weights = null) {
+    if (!weights) return arr[Math.floor(this.next() * arr.length)];
+    let s = 0; for (let i = 0; i < weights.length; i++) s += weights[i];
+    let r = this.next() * s;
+    for (let i = 0; i < arr.length; i++) { r -= weights[i]; if (r <= 0) return arr[i]; }
+    return arr[arr.length - 1];
+  }
+}
+
+const TERRAIN = { SEA: 0, SHAL: 1, PLN: 2, HI: 3, DSRT: 4, VAL: 5, MTN: 6 };
+const WALKABLE = [false, false, true, true, true, true, false];
+const MACRO_DIMS = 16;
+const PARADIGMS = ["Shadow-Animism", "Local-Mechanics", "Circuit-Dynamics", "Field-Unification", "Reflexive-Epistemics"];
+const ROLES = ["farmer", "engineer", "warrior", "explorer", "inventor", "theorist"];
+const EPISTS = ["empiricist", "kuhnian", "dogmatic", "exploiter"];
+const ROLE_GLYPH = { farmer: "F", engineer: "G", warrior: "W", explorer: "E", inventor: "I", theorist: "T" };
+const EPIST_CLASS = { empiricist: "c-emp", kuhnian: "c-kuhn", dogmatic: "c-dogm", exploiter: "c-prag" };
+
+const REGIME_TEMPLATES = [
+  { name: "Empirical-Academy", code: "Acad", epist: "empiricist", rigor: 0.75, conf: 0.20, nov: 0.55, prod: 0.35, crisis: 0.48, war: 0.14, excl: 0.10 },
+  { name: "Kuhnian-Frontier", code: "Kuhn", epist: "kuhnian", rigor: 0.55, conf: 0.42, nov: 0.50, prod: 0.40, crisis: 0.40, war: 0.36, excl: 0.25 },
+  { name: "Dogmatic-Orthodoxy", code: "Orth", epist: "dogmatic", rigor: 0.22, conf: 0.72, nov: 0.18, prod: 0.45, crisis: 0.78, war: 0.60, excl: 0.70 },
+  { name: "Mercantile-Guild", code: "Merc", epist: "exploiter", rigor: 0.45, conf: 0.35, nov: 0.32, prod: 0.72, crisis: 0.60, war: 0.22, excl: 0.25 },
+  { name: "Reflexive-Monastery", code: "Refl", epist: "empiricist", rigor: 0.72, conf: 0.28, nov: 0.62, prod: 0.25, crisis: 0.45, war: 0.10, excl: 0.15 },
+];
+
+const PRESETS = {
+  pinball_circuit: {
+    desc: "Inferring a biome-modulated nonlinear 'pinball machine' circuit via migration & probes.",
+    epistMix: [0.35, 0.35, 0.15, 0.15], regimeShift: 0, recurringShift: 0, geoInt: 55, waveInt: 38, regInt: 48,
+  },
+  kuhn_paradigm_shift: {
+    desc: "Kuhnian normal science, anomaly buildup, geological shifts, and regime-shift revolutions.",
+    epistMix: [0.20, 0.65, 0.15, 0.00], regimeShift: 75, recurringShift: 0, geoInt: 50, waveInt: 32, regInt: 45,
+  },
+  dogma_vs_empiricism: {
+    desc: "Geographically isolated dogmatic enclaves, sectarian cultural exclusion & empirical inquiry.",
+    epistMix: [0.30, 0.10, 0.60, 0.00], regimeShift: 0, recurringShift: 0, geoInt: 48, waveInt: 28, regInt: 42,
+  },
+  self_discovery: {
+    desc: "Multi-stage unfolding across vast landmasses to solve 16D reality, other minds, and self-ensemble.",
+    epistMix: [0.45, 0.45, 0.10, 0.00], regimeShift: 0, recurringShift: 0, geoInt: 60, waveInt: 42, regInt: 55,
+  },
+  mixed_regimes: {
+    desc: "All 4 epistemic regimes co-evolving across continents with epochal cultural & physical shifts.",
+    epistMix: [0.25, 0.25, 0.25, 0.25], regimeShift: 0, recurringShift: 85, geoInt: 50, waveInt: 30, regInt: 36,
+  },
+};
+
+const F_ROLE_W = { farmer: 1.35, engineer: 1.35, warrior: 0.30, explorer: 0.65, inventor: 1.05, theorist: 1.15 };
+const M_ROLE_W = { farmer: 0.85, engineer: 0.80, warrior: 1.85, explorer: 1.40, inventor: 1.00, theorist: 0.95 };
+
+class CaveSimulation {
+  constructor(presetName = "mixed_regimes", origin = "central", seed = 42, ticks = 180) {
+    this.presetName = presetName;
+    this.preset = PRESETS[presetName] || PRESETS.mixed_regimes;
+    this.origin = origin;
+    this.seed = seed;
+    this.totalTicks = ticks;
+    this.rng = new PRNG(seed);
+    this.tick = 0;
+
+    // 180x70 compact TypedArray world (~5,000+ habitable land tiles, ultra-fast in browser!)
+    this.w = 180;
+    this.h = 70;
+    const N = this.w * this.h;
+    this.elev = new Float32Array(N);
+    this.terrain = new Uint8Array(N);
+    this.islandId = new Int16Array(N).fill(-1);
+    this.explored = new Uint8Array(N);
+    this.resCap = new Float32Array(N);
+    this.res = new Float32Array(N);
+    this.occ = new Uint16Array(N);
+    this.seaLevel = 0.39;
+
+    this.islandCells = new Map();
+    this.islandCenters = new Map();
+    this.regimes = new Map();
+    this.habitableCount = 0;
+    this._generateWorld();
+
+    // Hidden 16D 3-stratum reality laws
+    this.trueMacro = new Float32Array(MACRO_DIMS);
+    for (let i = 0; i < MACRO_DIMS; i++) this.trueMacro[i] = 0.45 + this.rng.next() * 0.90;
+
+    // State & counters
+    this.agents = [];
+    this.nextId = 1;
+    this.history = [];
+    this.events = [];
+    this.activeWaves = [];
+    this.hostility = new Map();
+    this.conquestCooldown = new Map();
+
+    this.births = 0; this.deaths = 0; this.shifts = 0; this.inventions = 0;
+    this.adoptions = 0; this.conversions = 0; this.exclusions = 0; this.geoEvents = 0;
+    this.regShifts = 0; this.gifts = 0; this.thefts = 0; this.battles = 0;
+    this.conquests = 0; this.maternalCare = 0;
+    this.nextWaveTick = 22;
+    this.nextGeoTick = 42;
+    this.nextRegTick = 32;
+    this.maxAgents = 480;
+
+    this._spawnInitial();
+  }
+
+  _generateWorld() {
+    const { w, h, rng } = this;
+    const cx = w * 0.48, cy = h * 0.50;
+    const islands = [];
+    const nOuter = 7;
+    const baseAng = rng.next() * 0.6;
+    for (let i = 0; i < nOuter; i++) {
+      const ang = baseAng + (i * 2 * Math.PI) / nOuter;
+      const ds = i % 2 === 0 ? 0.34 : 0.43;
+      islands.push({
+        x: Math.max(w * 0.08, Math.min(w * 0.92, cx + w * ds * Math.cos(ang))),
+        y: Math.max(h * 0.10, Math.min(h * 0.90, cy + h * ds * Math.sin(ang))),
+        rx: w * (i % 2 === 0 ? 0.115 : 0.08),
+        ry: h * (i % 2 === 0 ? 0.14 : 0.105),
+        pk: 0.82 + rng.next() * 0.24,
+      });
+    }
+
+    const moist = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = y * w + x;
+        const d1 = Math.hypot((x - (cx - w * 0.08)) / (w * 0.16), (y - (cy - h * 0.06)) / (h * 0.28));
+        const d2 = Math.hypot((x - (cx + w * 0.09)) / (w * 0.15), (y - (cy + h * 0.08)) / (h * 0.25));
+        let e = Math.max(0.94 * Math.exp(-0.9 * d1 * d1), 0.88 * Math.exp(-0.95 * d2 * d2));
+        for (let k = 0; k < islands.length; k++) {
+          const isl = islands[k];
+          const di = Math.hypot((x - isl.x) / isl.rx, (y - isl.y) / isl.ry);
+          const v = isl.pk * Math.exp(-0.88 * di * di);
+          if (v > e) e = v;
+        }
+        this.elev[idx] = Math.max(0, Math.min(1.2, e + rng.normal(0, 0.07)));
+        moist[idx] = rng.next();
+      }
+    }
+    // Smooth moisture
+    const tmp = new Float32Array(w * h);
+    for (let pass = 0; pass < 3; pass++) {
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const i = y * w + x;
+          tmp[i] = (moist[i] + moist[i - 1] + moist[i + 1] + moist[i - w] + moist[i + w]) * 0.2;
+        }
+      }
+      moist.set(tmp);
+    }
+
+    const sea = this.seaLevel;
+    for (let i = 0; i < w * h; i++) {
+      const e = this.elev[i], m = moist[i];
+      let t = TERRAIN.PLN;
+      if (e < sea - 0.13) t = TERRAIN.SEA;
+      else if (e < sea) t = TERRAIN.SHAL;
+      else if (e > sea + 0.48) t = TERRAIN.MTN;
+      else if (e > sea + 0.34) t = TERRAIN.HI;
+      else if (m < 0.44 && e > sea + 0.05) t = TERRAIN.DSRT;
+      else if (m > 0.54 && e < sea + 0.24) t = TERRAIN.VAL;
+      this.terrain[i] = t;
+      const cap = t === TERRAIN.VAL ? 0.92 : t === TERRAIN.PLN ? 0.65 : t === TERRAIN.HI ? 0.44 : t === TERRAIN.DSRT ? 0.16 : t === TERRAIN.SHAL ? 0.26 : 0.06;
+      this.resCap[i] = cap;
+      this.res[i] = cap;
+    }
+    this._labelIslands();
+  }
+
+  _labelIslands() {
+    const { w, h, terrain } = this;
+    this.islandId.fill(-1);
+    this.islandCells.clear();
+    this.islandCenters.clear();
+    const vis = new Uint8Array(w * h);
+    const comps = [];
+    let hab = 0;
+    const queue = new Int32Array(w * h);
+
+    for (let s = 0; s < w * h; s++) {
+      if (!WALKABLE[terrain[s]]) continue;
+      hab++;
+      if (vis[s]) continue;
+      let qh = 0, qt = 0;
+      queue[qt++] = s;
+      vis[s] = 1;
+      const cells = [];
+      let sx = 0, sy = 0;
+      while (qh < qt) {
+        const idx = queue[qh++];
+        const cx = idx % w, cy = (idx / w) | 0;
+        cells.push(idx);
+        sx += cx; sy += cy;
+        if (cx + 1 < w && !vis[idx + 1] && WALKABLE[terrain[idx + 1]]) { vis[idx + 1] = 1; queue[qt++] = idx + 1; }
+        if (cx > 0 && !vis[idx - 1] && WALKABLE[terrain[idx - 1]]) { vis[idx - 1] = 1; queue[qt++] = idx - 1; }
+        if (cy + 1 < h && !vis[idx + w] && WALKABLE[terrain[idx + w]]) { vis[idx + w] = 1; queue[qt++] = idx + w; }
+        if (cy > 0 && !vis[idx - w] && WALKABLE[terrain[idx - w]]) { vis[idx - w] = 1; queue[qt++] = idx - w; }
+      }
+      comps.push({ cells, mx: sx / cells.length, my: sy / cells.length });
+    }
+    this.habitableCount = hab;
+    comps.sort((a, b) => Math.hypot(a.mx - w * 0.5, a.my - h * 0.5) - Math.hypot(b.mx - w * 0.5, b.my - h * 0.5));
+    comps.forEach((c, id) => {
+      this.islandCells.set(id, c.cells);
+      for (let i = 0; i < c.cells.length; i++) this.islandId[c.cells[i]] = id;
+      this.islandCenters.set(id, [c.mx | 0, c.my | 0]);
+      if (!this.regimes.has(id)) {
+        this.regimes.set(id, { ...REGIME_TEMPLATES[(id + this.seed) % REGIME_TEMPLATES.length] });
+      }
+    });
+  }
+
+  _pickRole(gender) {
+    const gw = gender === "F" ? F_ROLE_W : M_ROLE_W;
+    const wts = ROLES.map((r) => gw[r] || 1.0);
+    return this.rng.choice(ROLES, wts);
+  }
+
+  _spawnInitial() {
+    const islIds = Array.from(this.islandCells.keys());
+    if (!islIds.length) return;
+    const initN = 140;
+    for (let i = 0; i < initN; i++) {
+      const isl = (this.origin === "archipelago" && islIds.length > 1) ? islIds[i % islIds.length] : islIds[0];
+      const cells = this.islandCells.get(isl);
+      const cellIdx = cells[this.rng.int(0, cells.length)];
+      const x = cellIdx % this.w, y = (cellIdx / this.w) | 0;
+      const gender = i % 2 === 0 ? "F" : "M";
+      const role = this._pickRole(gender);
+      const epist = this.rng.choice(EPISTS, this.preset.epistMix);
+      const ag = this._makeAgent(x, y, isl, gender, role, epist, 1, this.rng.int(10, 24), null, null);
+      this.agents.push(ag);
+      this._markExplored(x, y, 2);
+    }
+  }
+
+  _makeAgent(x, y, isl, gender, role, epist, gen, age, momId, dadId) {
+    const belief = new Float32Array(MACRO_DIMS);
+    const disc = new Float32Array(MACRO_DIMS);
+    for (let i = 0; i < MACRO_DIMS; i++) belief[i] = this.rng.next() * 0.25;
+    disc[0] = 0.12; disc[1] = 0.12; // Genuine Plato's Cave <10% start!
+    return {
+      id: this.nextId++,
+      x, y, isl, originIsl: isl, gender, role, epist, gen, age,
+      lifespan: Math.max(38, Math.min(96, Math.round(this.rng.normal(66, 9)))),
+      energy: 1.45,
+      food: 0.35,
+      cooldown: 0,
+      momId, dadId,
+      belief, disc,
+      shadowErr: 1.35,
+      selfAw: 0.0, selfAcc: 0.0,
+      otherAcc: 0.0,
+      anomaly: 0.0,
+      paradigm: 0,
+      modelTier: 1,
+      instCount: 0,
+      seaTier: 0,
+      texTier: 0, engTier: 0, wpnTier: 0,
+      aggression: Math.max(0.03, Math.min(0.92, this.rng.normal(role === "warrior" ? 0.52 : 0.20, 0.14))),
+      openness: Math.max(0.1, Math.min(0.95, this.rng.normal(0.55, 0.18))),
+      lr: Math.max(0.06, Math.min(0.35, this.rng.normal(0.18, 0.05))),
+      pol: 0, coh: 1,
+      biomes: 1 << this.terrain[y * this.w + x],
+    };
+  }
+
+  _markExplored(x0, y0, r) {
+    const { w, h, explored } = this;
+    for (let dy = -r; dy <= r; dy++) {
+      const ny = y0 + dy;
+      if (ny < 0 || ny >= h) continue;
+      for (let dx = -r; dx <= r; dx++) {
+        const nx = x0 + dx;
+        if (nx >= 0 && nx < w && Math.abs(dx) + Math.abs(dy) <= r) explored[ny * w + nx] = 1;
+      }
+    }
+  }
+
+  _macroAcc(a) {
+    let s = 0;
+    for (let i = 0; i < MACRO_DIMS; i++) {
+      const sc = Math.max(Math.abs(this.trueMacro[i]), 0.55);
+      const sk = Math.max(0, 1 - Math.abs(a.belief[i] - this.trueMacro[i]) / sc);
+      s += a.disc[i] * sk;
+    }
+    return s / MACRO_DIMS;
+  }
+
+  _applyGeology() {
+    const kind = this.rng.choice(["sea_level_rise", "mountain_uplift", "aridification"]);
+    const prev = this.islandCells.size;
+    if (kind === "sea_level_rise") {
+      this.seaLevel = Math.min(0.54, this.seaLevel + 0.04);
+      let flooded = 0;
+      for (let i = 0; i < this.w * this.h; i++) {
+        const t = this.terrain[i];
+        if ((t === TERRAIN.PLN || t === TERRAIN.VAL || t === TERRAIN.DSRT) && this.elev[i] < this.seaLevel) {
+          this.terrain[i] = this.elev[i] < this.seaLevel - 0.10 ? TERRAIN.SEA : TERRAIN.SHAL;
+          this.resCap[i] = 0.14; this.res[i] = Math.min(this.res[i], 0.14);
+          flooded++;
+        }
+      }
+      this._labelIslands();
+      return `t=${this.tick}: GEOLOGY Sea-Level Rise flooded ${flooded} tiles (regions ${prev}->${this.islandCells.size})`;
+    }
+    if (kind === "mountain_uplift") {
+      const c = this.islandCenters.get(0) || [this.w >> 1, this.h >> 1];
+      let up = 0;
+      for (let k = -10; k <= 10; k++) {
+        const mx = Math.max(1, Math.min(this.w - 2, c[0] + Math.round(0.35 * k)));
+        const my = Math.max(1, Math.min(this.h - 2, c[1] + k));
+        const idx = my * this.w + mx;
+        if (WALKABLE[this.terrain[idx]]) { this.terrain[idx] = TERRAIN.MTN; this.resCap[idx] = 0.05; up++; }
+      }
+      this._labelIslands();
+      return `t=${this.tick}: GEOLOGY Mountain Uplift raised ${up} alpine peaks (regions ${prev}->${this.islandCells.size})`;
+    }
+    const by = this.rng.int(16, this.h - 16);
+    let dried = 0;
+    for (let y = by - 2; y <= by + 2; y++) {
+      for (let x = 0; x < this.w; x++) {
+        const i = y * this.w + x;
+        if ((this.terrain[i] === TERRAIN.VAL || this.terrain[i] === TERRAIN.PLN) && this.rng.next() < 0.6) {
+          this.terrain[i] = TERRAIN.DSRT; this.resCap[i] = 0.15; this.res[i] = Math.min(this.res[i], 0.15); dried++;
+        }
+      }
+    }
+    return `t=${this.tick}: GEOLOGY Aridification turned ${dried} fertile tiles into desert`;
+  }
+
+  step() {
+    this.tick++;
+    const { w, h, rng } = this;
+
+    // 1. Resource regen & optional hidden physics shift
+    for (let i = 0; i < w * h; i++) {
+      this.res[i] = Math.min(this.resCap[i], this.res[i] + 0.13 * (this.resCap[i] - this.res[i]));
+    }
+    const physShift = (this.preset.regimeShift > 0 && this.tick === this.preset.regimeShift) ||
+                      (this.preset.recurringShift > 0 && this.tick % this.preset.recurringShift === 0);
+    if (physShift) {
+      for (let i = 0; i < MACRO_DIMS; i++) this.trueMacro[i] = Math.max(0.25, Math.min(1.45, this.trueMacro[i] + rng.normal(0, 0.25)));
+      this._log(`t=${this.tick}: REALITY REGIME SHIFT (16D hidden laws shifted!)`);
+    }
+
+    // 2. Geology, Zeitgeist waves & Institutional Regime Shifts
+    if (this.tick >= this.nextGeoTick) {
+      this.geoEvents++;
+      this._log(this._applyGeology());
+      this.nextGeoTick = this.tick + rng.int(42, 65);
+    }
+    this.activeWaves = this.activeWaves.filter((wv) => wv.end >= this.tick);
+    if (this.tick >= this.nextWaveTick && this.agents.length) {
+      const a = this.agents[rng.int(0, this.agents.length)];
+      const tpl = rng.choice([
+        ["Enlightenment", "empiricist", false],
+        ["Paradigm-Crisis", "kuhnian", false],
+        ["Orthodoxy-Revival", "dogmatic", true],
+        ["Sectarian-Taboo", "dogmatic", true],
+        ["Mercantile-Surge", "exploiter", false],
+      ]);
+      const bias = new Float32Array(MACRO_DIMS);
+      for (let i = 0; i < MACRO_DIMS; i++) bias[i] = 0.2 + rng.next() * 0.8;
+      this.activeWaves.push({ name: tpl[0], epist: tpl[1], excl: tpl[2], x: a.x, y: a.y, isl: a.isl, r: 22, end: this.tick + 24, bias });
+      this._log(`t=${this.tick}: ZEITGEIST '${tpl[0]}' on Isl#${a.isl}${tpl[2] ? " [EXCL]" : ""}`);
+      this.nextWaveTick = this.tick + rng.int(24, 42);
+    }
+    if (this.tick >= this.nextRegTick && this.agents.length) {
+      const a = this.agents[rng.int(0, this.agents.length)];
+      const old = this.regimes.get(a.isl);
+      const next = { ...rng.choice(REGIME_TEMPLATES) };
+      this.regimes.set(a.isl, next);
+      this.regShifts++;
+      this._log(`t=${this.tick}: REGIME SHIFT Isl#${a.isl}: ${old ? old.code : "?"} -> ${next.name}`);
+      this.nextRegTick = this.tick + rng.int(30, 50);
+    }
+
+    // Decay hostility
+    for (const [k, v] of this.hostility.entries()) {
+      if (v * 0.96 < 0.02) this.hostility.delete(k); else this.hostility.set(k, v * 0.96);
+    }
+
+    // 3. Spatial hash buckets (cell=10) + per-island science cache
+    const cs = 10, bCols = Math.ceil(w / cs);
+    const buckets = new Map();
+    const byId = new Map();
+    const islSciSum = new Map(), islSciCnt = new Map();
+    this.occ.fill(0);
+
+    for (let i = 0; i < this.agents.length; i++) {
+      const a = this.agents[i];
+      byId.set(a.id, a);
+      this.occ[a.y * w + a.x]++;
+      const bk = ((a.y / cs) | 0) * bCols + ((a.x / cs) | 0);
+      let arr = buckets.get(bk);
+      if (!arr) { arr = []; buckets.set(bk, arr); }
+      arr.push(a);
+      const sc = 0.55 * this._macroAcc(a) + 0.25 * ((a.modelTier - 1) / 3) + 0.20 * Math.min(1, a.instCount / 4);
+      islSciSum.set(a.isl, (islSciSum.get(a.isl) || 0) + sc);
+      islSciCnt.set(a.isl, (islSciCnt.get(a.isl) || 0) + 1);
+    }
+    const islSci = new Map();
+    for (const [k, sum] of islSciSum.entries()) islSci.set(k, sum / islSciCnt.get(k));
+
+    const queryNeighbors = (x, y, rad, selfId, maxK = 8) => {
+      const rInt = Math.ceil(rad);
+      const bx0 = Math.max(0, ((x - rInt) / cs) | 0), bx1 = Math.min(bCols - 1, ((x + rInt) / cs) | 0);
+      const by0 = Math.max(0, ((y - rInt) / cs) | 0), by1 = Math.min(Math.ceil(h / cs) - 1, ((y + rInt) / cs) | 0);
+      const out = [];
+      const r2 = rad * rad;
+      for (let by = by0; by <= by1; by++) {
+        for (let bx = bx0; bx <= bx1; bx++) {
+          const b = buckets.get(by * bCols + bx);
+          if (!b) continue;
+          for (let j = 0; j < b.length; j++) {
+            const o = b[j];
+            if (o.id === selfId) continue;
+            const dx = o.x - x, dy = o.y - y;
+            if (dx * dx + dy * dy <= r2) {
+              out.push(o);
+              if (out.length >= maxK) return out;
+            }
+          }
+        }
+      }
+      return out;
+    };
+
+    // 4. Agent step
+    const maturity = 9;
+    for (let i = 0; i < this.agents.length; i++) {
+      const a = this.agents[i];
+      a.age++;
+      if (a.cooldown > 0) a.cooldown--;
+      const metab = 0.032 * (1 - 0.11 * a.texTier) * (a.age < maturity ? 0.65 : 1.0);
+      a.energy -= metab;
+      if (a.energy < 1.15 && a.food > 0.05) {
+        const eat = Math.min(a.food, 0.65); a.food -= eat; a.energy += eat;
+      }
+      const cellIdx = a.y * w + a.x;
+      if (WALKABLE[this.terrain[cellIdx]]) a.energy += 0.024 * (0.4 + 0.6 * this.res[cellIdx]);
+
+      // Childhood education & maternal care
+      if (a.age < maturity) {
+        const mom = a.momId ? byId.get(a.momId) : null;
+        if (mom && (mom.energy > 0.35 || mom.food > 0.08)) {
+          if (mom.food >= 0.06) { mom.food -= 0.06; a.energy += 0.11; }
+          else { mom.energy -= 0.045; a.energy += 0.10; }
+          this.maternalCare++;
+          for (let d = 0; d < MACRO_DIMS; d++) {
+            a.belief[d] = 0.85 * a.belief[d] + 0.15 * mom.belief[d];
+            a.disc[d] = Math.max(a.disc[d], 0.85 * a.disc[d] + 0.15 * mom.disc[d]);
+          }
+          if (mom.paradigm > a.paradigm && rng.next() < 0.25) a.paradigm = mom.paradigm;
+          if (mom.modelTier > a.modelTier && rng.next() < 0.25) a.modelTier = mom.modelTier;
+          if (mom.seaTier > a.seaTier && a.age === maturity - 1) a.seaTier = mom.seaTier;
+          if (rng.next() < 0.6) { a.x = mom.x; a.y = mom.y; a.isl = mom.isl; }
+        } else {
+          a.energy += 0.065;
+        }
+        a.shadowErr = Math.max(0.18, a.shadowErr * 0.94);
+        continue;
+      }
+
+      // Active zeitgeist wave pull
+      for (let wi = 0; wi < this.activeWaves.length; wi++) {
+        const wv = this.activeWaves[wi];
+        if (Math.hypot(a.x - wv.x, a.y - wv.y) <= wv.r) {
+          if (rng.next() < 0.025 * a.openness && a.epist !== wv.epist) {
+            a.epist = wv.epist; this.conversions++;
+          }
+        }
+      }
+
+      // Shadow learning
+      a.shadowErr = Math.max(0.16, a.shadowErr * (1 - 0.06 * a.lr) + rng.normal(0, 0.015));
+
+      const reg = this.regimes.get(a.isl) || REGIME_TEMPLATES[0];
+      const nbs = queryNeighbors(a.x, a.y, 10, a.id, 8);
+      let pol = 0, host = 0;
+      if (nbs.length) {
+        const af = `${a.originIsl}:${a.epist}`;
+        for (let j = 0; j < nbs.length; j++) {
+          const nb = nbs[j];
+          let d2 = 0;
+          for (let d = 0; d < MACRO_DIMS; d++) { const df = a.belief[d] - nb.belief[d]; d2 += df * df; }
+          pol += Math.sqrt(d2) + (nb.epist !== a.epist ? 0.25 : 0);
+          const bf = `${nb.originIsl}:${nb.epist}`;
+          if (af !== bf) {
+            const fk = af < bf ? `${af}|${bf}` : `${bf}|${af}`;
+            host += this.hostility.get(fk) || 0;
+          }
+        }
+        pol /= nbs.length; host /= nbs.length;
+      }
+      a.pol = pol;
+      a.coh = Math.exp(-2.2 * pol);
+      if (nbs.length) {
+        if (pol > 0.25) a.energy -= 0.055 * (pol - 0.25);
+        else a.energy += 0.016 * a.coh;
+      }
+
+      const lSci = islSci.get(a.isl) || 0.05;
+      const mAcc = this._macroAcc(a);
+      const r = rng.next();
+
+      // Action selection weighted by job, energy, science, personality & regime
+      if (a.energy < 0.90 || (a.role === "farmer" && r < 0.42) || r < 0.22) {
+        // HARVEST / FOOD PRODUCTION (linked to science & engineering!)
+        const fMult = a.role === "farmer" ? 1.45 : 1.0;
+        const sciMult = 1.0 + 0.95 * lSci + 0.25 * a.engTier;
+        const draw = Math.min(this.res[cellIdx], 0.24 * fMult * sciMult * (0.72 + 0.48 * a.coh));
+        this.res[cellIdx] = Math.max(0, this.res[cellIdx] - draw);
+        const cal = (draw / 0.28) * (0.9 + 0.3 * reg.prod);
+        a.energy += cal * 0.85;
+        a.food = Math.min(3.5, a.food + cal * 0.45);
+      } else if ((a.role === "explorer" && r < 0.65) || r < 0.38) {
+        // MOVE / MIGRATE
+        let bestX = a.x, bestY = a.y, bestSc = -1e9, bestCost = 0;
+        for (let k = 0; k < 6; k++) {
+          const dx = rng.int(-2, 3), dy = rng.int(-2, 3);
+          const nx = Math.max(0, Math.min(w - 1, a.x + dx));
+          const ny = Math.max(0, Math.min(h - 1, a.y + dy));
+          const t = this.terrain[ny * w + nx];
+          if (t === TERRAIN.MTN && a.seaTier < 3) continue;
+          if (t === TERRAIN.SEA && a.seaTier === 0) continue;
+          const cost = (t === TERRAIN.SEA ? 0.22 / (1 + a.seaTier * 0.5) : t === TERRAIN.SHAL ? 0.08 : t === TERRAIN.DSRT ? 0.09 : 0.025) * (1 - 0.13 * a.texTier);
+          if (cost > a.energy * 0.5) continue;
+          const sc = this.res[ny * w + nx] + (this.explored[ny * w + nx] ? 0 : 0.75) - cost * 1.5 + rng.next() * 0.35;
+          if (sc > bestSc) { bestSc = sc; bestX = nx; bestY = ny; bestCost = cost; }
+        }
+        a.x = bestX; a.y = bestY; a.energy -= bestCost;
+        const nIsl = this.islandId[bestY * w + bestX];
+        if (nIsl >= 0) a.isl = nIsl;
+        a.biomes |= (1 << this.terrain[bestY * w + bestX]);
+        this._markExplored(bestX, bestY, 2);
+      } else if ((a.role === "theorist" && r < 0.78) || r < 0.56) {
+        // PING_ENV / SCIENTIFIC TESTING
+        const sigQ = Math.min(0.95, 0.16 + 0.15 * a.instCount);
+        const epMult = a.epist === "dogmatic" ? 0.25 : 1.0;
+        const t = this.terrain[cellIdx];
+        let errSq = 0;
+        for (let d = 0; d < MACRO_DIMS; d++) {
+          let vis = d < 5 ? 0.65 : d < 11 ? (t === TERRAIN.HI || t === TERRAIN.VAL || t === TERRAIN.DSRT ? 0.75 : 0.25) : (a.instCount >= 2 && a.paradigm >= 1 ? 0.55 : 0.0);
+          if (vis > 0) {
+            a.disc[d] = Math.min(1.0, a.disc[d] + 0.15 * sigQ * vis * epMult);
+            const target = this.trueMacro[d] + rng.normal(0, (1 - sigQ * vis) * 0.35);
+            const diff = target - a.belief[d];
+            errSq += diff * diff;
+            const lr = a.epist === "dogmatic" ? a.lr * 0.06 : a.epist === "kuhnian" ? a.lr * 0.25 : a.lr * 0.55;
+            a.belief[d] = Math.max(0, Math.min(2.0, a.belief[d] + lr * sigQ * vis * diff));
+          }
+        }
+        const rms = Math.sqrt(errSq / MACRO_DIMS);
+        a.anomaly = 0.82 * a.anomaly + 0.32 * rms;
+        if (a.epist === "kuhnian" && a.anomaly >= reg.crisis && sigQ > 0.25) {
+          a.paradigm = Math.min(PARADIGMS.length - 1, a.paradigm + 1);
+          a.anomaly *= 0.28;
+          this.shifts++;
+          for (let d = 0; d < Math.min(MACRO_DIMS, 5 + a.paradigm * 4); d++) {
+            a.disc[d] = Math.max(a.disc[d], 0.40);
+            a.belief[d] += 0.45 * (this.trueMacro[d] - a.belief[d]);
+          }
+          if (this.shifts <= 20 || this.shifts % 5 === 0) {
+            this._log(`t=${this.tick}: A${a.id} PARADIGM SHIFT -> ${PARADIGMS[a.paradigm]}`);
+          }
+        } else if (a.epist === "empiricist" && rms < 0.26 && sigQ > 0.45 && a.paradigm < 3) {
+          a.paradigm++;
+        }
+        if (a.instCount >= 1 && a.modelTier < 2) a.modelTier = 2;
+        if (a.modelTier < 3 && a.disc[6] > 0.3) a.modelTier = 3;
+        a.energy += 0.10 * sigQ * (0.4 + reg.nov);
+      } else if ((a.role === "inventor" && r < 0.82) || r < 0.66) {
+        // INVENT INSTRUMENT / SEAFARING
+        a.instCount = Math.min(6, a.instCount + 1);
+        if (a.seaTier < 3 && rng.next() < 0.42) a.seaTier++;
+        this.inventions++;
+        a.energy += 0.16 * (0.5 + reg.nov);
+      } else if ((a.role === "engineer" && r < 0.88) || r < 0.76) {
+        // CRAFT TEXTILES / TECH ENGINEERING / WEAPONS (science-gated!)
+        const maxT = Math.min(3, 1 + Math.floor(lSci * 2.8 + (a.instCount >= 2 ? 0.6 : 0)));
+        if (a.role === "warrior" && a.wpnTier < maxT) a.wpnTier++;
+        else if (a.texTier <= a.engTier && a.texTier < maxT) a.texTier++;
+        else if (a.engTier < maxT) a.engTier++;
+        else if (a.wpnTier < maxT) a.wpnTier++;
+        a.energy += 0.08 * reg.prod;
+      } else if (r < 0.83) {
+        // INTROSPECT / MIND MODELING
+        a.selfAw = Math.min(1.0, a.selfAw + 0.08 * (0.4 + 0.6 * Math.min(1, a.paradigm / 2)));
+        a.selfAcc = a.selfAw * Math.min(0.95, 0.45 + 0.5 * mAcc);
+        if (nbs.length) a.otherAcc = Math.min(0.92, a.otherAcc + 0.07 * (0.4 + 0.6 * mAcc));
+        if (mAcc > 0.45 && a.selfAcc > 0.40) { a.paradigm = 4; a.modelTier = 4; }
+      } else if (nbs.length) {
+        const nb = nbs[rng.int(0, nbs.length)];
+        // Check cultural exclusion
+        let excluded = false;
+        if (nb.epist !== a.epist) {
+          for (let wi = 0; wi < this.activeWaves.length; wi++) {
+            const wv = this.activeWaves[wi];
+            if (wv.excl && Math.hypot(a.x - wv.x, a.y - wv.y) <= wv.r) { excluded = true; break; }
+          }
+        }
+        const af = `${a.originIsl}:${a.epist}`, bf = `${nb.originIsl}:${nb.epist}`;
+        const fk = af < bf ? `${af}|${bf}` : `${bf}|${af}`;
+
+        if (r < 0.91) {
+          // GIVE / COMMUNICATE (Peaceful sharing & cultural transmission)
+          if (a.food > 0.25 && a.aggression < 0.55) {
+            const g = Math.min(0.45, a.food * 0.4);
+            a.food -= g; nb.food = Math.min(3.5, nb.food + g); nb.energy += g * 0.3;
+            this.gifts++;
+            if (af !== bf && this.hostility.has(fk)) this.hostility.set(fk, Math.max(0, this.hostility.get(fk) - 0.28));
+          }
+          if (excluded) {
+            this.exclusions++;
+          } else {
+            const alpha = 0.22 * nb.openness;
+            for (let d = 0; d < MACRO_DIMS; d++) {
+              nb.belief[d] = (1 - alpha) * nb.belief[d] + alpha * a.belief[d];
+              nb.disc[d] = Math.max(nb.disc[d], (1 - alpha) * nb.disc[d] + alpha * a.disc[d]);
+            }
+            if (a.seaTier > nb.seaTier && rng.next() < 0.4) { nb.seaTier = a.seaTier; this.adoptions++; }
+            if (a.instCount > nb.instCount && rng.next() < 0.35) { nb.instCount++; this.adoptions++; }
+          }
+        } else if (host > 0.45 && (a.aggression > 0.35 || a.role === "warrior") && af !== bf) {
+          // COORDINATED BATTLE & CONQUEST
+          const allies = nbs.filter((o) => o.originIsl === a.originIsl && o.epist === a.epist);
+          allies.push(a);
+          const rivals = nbs.filter((o) => o.originIsl !== a.originIsl || o.epist !== a.epist);
+          if (rivals.length) {
+            this.battles++;
+            const pwr = (x) => (x.role === "warrior" ? 1.6 : 1.0) * (1 + 0.85 * x.wpnTier + 0.3 * x.engTier) * (1 + 0.25 * (islSci.get(x.isl) || 0));
+            const afc = allies.reduce((s, x) => s + pwr(x), 0) * (0.85 + 0.3 * rng.next());
+            const dfc = rivals.reduce((s, x) => s + pwr(x), 0) * (0.85 + 0.3 * rng.next());
+            const won = afc > dfc;
+            const losers = won ? rivals : allies;
+            losers.forEach((ls) => { ls.energy -= 0.20; });
+            const ratio = Math.max(afc, dfc) / Math.max(0.1, Math.min(afc, dfc));
+            const tIsl = rivals[0].isl;
+            if (won && allies.length >= 4 && rivals.length >= 2 && ratio >= 1.5 && (this.tick - (this.conquestCooldown.get(tIsl) || -99)) >= 25) {
+              this.conquestCooldown.set(tIsl, this.tick);
+              this.conquests++;
+              const vReg = this.regimes.get(a.originIsl) || reg;
+              this.regimes.set(tIsl, { ...vReg });
+              this.hostility.set(fk, Math.max(0, (this.hostility.get(fk) || 0) - 1.2));
+              this._log(`t=${this.tick}: CONQUEST! Coal(${allies.length}v${rivals.length}) -> Isl#${tIsl} (${vReg.name})`);
+            }
+          }
+        } else if (a.aggression > 0.32 || a.energy < 0.75) {
+          // STEAL / RAID
+          this.thefts++;
+          if (af !== bf) this.hostility.set(fk, Math.min(3.0, (this.hostility.get(fk) || 0) + 0.35));
+          const atk = (a.role === "warrior" ? 1.6 : 1) * (1 + 0.8 * a.wpnTier) * (0.8 + 0.4 * rng.next());
+          const dfn = (nb.role === "warrior" ? 1.6 : 1) * (1 + 0.8 * nb.wpnTier) * (0.85 + 0.4 * rng.next());
+          if (atk > dfn) {
+            const loot = Math.min(nb.food, 0.55); nb.food -= loot; a.food = Math.min(3.5, a.food + loot);
+          } else {
+            a.energy -= 0.14;
+          }
+        }
+      }
+    }
+
+    // 5. Biparental Reproduction & Individual Lifespan Mortality
+    const ecoCap = 240 + 220 * (this.history.length ? this.history[this.history.length - 1].mac : 0.1);
+    const capRatio = this.agents.length / ecoCap;
+    const survivors = [];
+    const babies = [];
+
+    for (let i = 0; i < this.agents.length; i++) {
+      const a = this.agents[i];
+      const sen = a.age >= a.lifespan || (a.age > a.lifespan * 0.8 && rng.next() < 0.12);
+      const starv = a.energy <= 0;
+      const confD = a.pol > 0.55 && rng.next() < 0.08 * (a.pol - 0.5);
+      if ((sen || starv || confD) && survivors.length + babies.length + (this.agents.length - i - 1) > 20) {
+        this.deaths++;
+        continue;
+      }
+      a.energy = Math.max(0.15, a.energy);
+      survivors.push(a);
+
+      const effE = capRatio < 0.5 ? 0.75 : 1.15;
+      if (a.gender === "F" && a.age >= maturity && a.age <= 44 && a.cooldown === 0 && (a.energy + a.food) >= effE && survivors.length + babies.length < this.maxAgents) {
+        const fert = Math.max(0.25, Math.min(1.35, 0.75 + 0.65 * a.coh - 0.3 * a.pol));
+        const bProb = Math.max(0.08, Math.min(1.0, (1.85 - 1.05 * capRatio) * fert));
+        if (rng.next() < bProb) {
+          const mates = queryNeighbors(a.x, a.y, capRatio < 0.45 ? 28 : 16, a.id, 12);
+          let dad = mates.find((m) => m.gender === "M" && m.age >= maturity && m.age <= 56);
+          if (!dad && capRatio < 0.35) dad = this.agents.find((m) => m.gender === "M" && m.isl === a.isl && m.age >= maturity && m.age <= 56);
+          if (dad) {
+            a.energy *= 0.82;
+            a.cooldown = capRatio < 0.45 ? 2 : 3;
+            const nB = (capRatio < 0.45 && rng.next() < 0.28 && survivors.length + babies.length + 1 < this.maxAgents) ? 2 : 1;
+            for (let b = 0; b < nB; b++) {
+              const cg = rng.next() < 0.5 ? "F" : "M";
+              const cr = this._pickRole(cg);
+              const ce = rng.next() < 0.72 ? a.epist : dad.epist;
+              const child = this._makeAgent(a.x, a.y, a.isl, cg, cr, ce, Math.max(a.gen, dad.gen) + 1, 0, a.id, dad.id);
+              child.energy = 0.95;
+              child.lifespan = Math.max(38, Math.min(100, Math.round(0.5 * (a.lifespan + dad.lifespan) + rng.normal(0, 6))));
+              child.aggression = Math.max(0.02, Math.min(0.95, 0.5 * (a.aggression + dad.aggression) + rng.normal(0, 0.08)));
+              child.openness = Math.max(0.05, Math.min(0.98, 0.5 * (a.openness + dad.openness) + rng.normal(0, 0.08)));
+              for (let d = 0; d < MACRO_DIMS; d++) {
+                child.belief[d] = 0.2 * a.belief[d] + 0.1 * dad.belief[d];
+                child.disc[d] = 0.25 * a.disc[d];
+              }
+              this.births++;
+              babies.push(child);
+            }
+          }
+        }
+      }
+    }
+    this.agents = survivors.concat(babies);
+
+    // 6. Collect tick metrics
+    const n = this.agents.length || 1;
+    let sShad = 0, sMac = 0, sOth = 0, sSlf = 0, sAn = 0, sPol = 0, sCoh = 0, sTier = 0, sSea = 0, sTex = 0, sEng = 0, sWpn = 0, sGen = 0, maxG = 1, fCnt = 0, juv = 0, adt = 0, eld = 0;
+    const roleC = { farmer: 0, engineer: 0, warrior: 0, explorer: 0, inventor: 0, theorist: 0 };
+    const epistC = { empiricist: 0, kuhnian: 0, dogmatic: 0, exploiter: 0 };
+    const pCnt = [0, 0, 0, 0, 0];
+    const islMap = new Map();
+
+    for (let i = 0; i < this.agents.length; i++) {
+      const a = this.agents[i];
+      sShad += Math.max(0, Math.min(1, 1 - a.shadowErr / 1.45));
+      const ma = this._macroAcc(a);
+      sMac += ma; sOth += a.otherAcc; sSlf += a.selfAcc; sAn += a.anomaly;
+      sPol += a.pol; sCoh += a.coh; sTier += a.modelTier; sSea += a.seaTier;
+      sTex += a.texTier; sEng += a.engTier; sWpn += a.wpnTier; sGen += a.gen;
+      if (a.gen > maxG) maxG = a.gen;
+      if (a.gender === "F") fCnt++;
+      if (a.age < maturity) juv++;
+      else if (a.age <= (a.gender === "F" ? 44 : 56)) adt++;
+      else eld++;
+      roleC[a.role]++; epistC[a.epist]++; pCnt[a.paradigm]++;
+      let im = islMap.get(a.isl);
+      if (!im) { im = { pop: 0, mac: 0 }; islMap.set(a.isl, im); }
+      im.pop++; im.mac += ma;
+    }
+
+    let expLand = 0;
+    for (let i = 0; i < w * h; i++) if (this.explored[i] && WALKABLE[this.terrain[i]]) expLand++;
+    const expCov = this.habitableCount ? expLand / this.habitableCount : 0;
+
+    const shad = sShad / n, mac = sMac / n, oth = sOth / n, slf = sSlf / n;
+    const solved = 0.15 * shad + 0.45 * mac + 0.20 * oth + 0.20 * slf;
+    let domP = 0;
+    for (let i = 1; i < 5; i++) if (pCnt[i] > pCnt[domP]) domP = i;
+
+    const m = {
+      tick: this.tick, pop: this.agents.length, cap: ecoCap,
+      shad, mac, oth, slf, solved,
+      anomaly: sAn / n, pol: sPol / n, coh: sCoh / n,
+      tier: sTier / n, sea: sSea / n, tex: sTex / n, eng: sEng / n, wpn: sWpn / n,
+      meanGen: sGen / n, maxGen: maxG, fRatio: fCnt / n, juv, adt, eld,
+      expCov, islCol: islMap.size, islTot: this.islandCells.size,
+      domParadigm: PARADIGMS[domP],
+      roleC, epistC, islMap,
+      shifts: this.shifts, inv: this.inventions, adp: this.adoptions,
+      gifts: this.gifts, thefts: this.thefts, battles: this.battles, conq: this.conquests,
+      excl: this.exclusions, geo: this.geoEvents, regS: this.regShifts,
+      births: this.births, deaths: this.deaths, care: this.maternalCare,
+    };
+    this.history.push(m);
+    return m;
+  }
+
+  _log(msg) {
+    this.events.push(msg);
+    if (this.events.length > 60) this.events.shift();
+  }
+}
+
+// ============================================================================
+// UNICODE BRAILLE CHARTS & TERMINAL RENDERER
+// ============================================================================
+const SPARK = "▁▂▃▄▅▆▇█";
+const BRAILLE_BITS = [[0x01, 0x08], [0x02, 0x10], [0x04, 0x20], [0x40, 0x80]];
+
+function sparkline(vals, width = 16, vmin = 0, vmax = null) {
+  if (!vals.length) return "─".repeat(width);
+  const hi = vmax !== null ? vmax : Math.max(1e-6, ...vals);
+  const span = Math.max(1e-6, hi - vmin);
+  let out = "";
+  for (let i = 0; i < width; i++) {
+    const idx = Math.min(vals.length - 1, Math.floor((i * vals.length) / width));
+    const norm = Math.max(0, Math.min(1, (vals[idx] - vmin) / span));
+    out += SPARK[Math.round(norm * 7)];
+  }
+  return out;
+}
+
+function progressBar(frac, width = 22) {
+  const f = Math.max(0, Math.min(1, frac));
+  const fill = Math.round(f * width);
+  return `${"█".repeat(fill)}${"░".repeat(width - fill)} ${(f * 100).toFixed(1)}%`;
+}
+
+function brailleChart(series, width = 38, height = 5, ymin = 0, ymax = 1) {
+  const pxW = width * 2, pxH = height * 4, span = Math.max(1e-6, ymax - ymin);
+  const bits = Array.from({ length: height }, () => new Uint8Array(width));
+  const cols = Array.from({ length: height }, () => new Array(width).fill(""));
+
+  for (const [label, vals, cls] of series) {
+    if (!vals.length) continue;
+    const steps = Math.min(vals.length, pxW);
+    let px = null, py = null;
+    for (let s = 0; s < steps; s++) {
+      const x = steps === 1 ? 0 : Math.round((s * (pxW - 1)) / (steps - 1));
+      const v = vals[Math.min(vals.length - 1, Math.floor((s * vals.length) / steps))];
+      const y = Math.round((1 - Math.max(0, Math.min(1, (v - ymin) / span))) * (pxH - 1));
+      if (px !== null) {
+        const segs = Math.max(1, Math.abs(x - px), Math.abs(y - py));
+        for (let k = 0; k <= segs; k++) {
+          const ix = Math.round(px + ((x - px) * k) / segs);
+          const iy = Math.round(py + ((y - py) * k) / segs);
+          const cx = ix >> 1, sx = ix & 1, cy = iy >> 2, sy = iy & 3;
+          if (cy >= 0 && cy < height && cx >= 0 && cx < width) {
+            bits[cy][cx] |= BRAILLE_BITS[sy][sx];
+            cols[cy][cx] = cls;
+          }
+        }
+      } else {
+        const cx = x >> 1, sx = x & 1, cy = y >> 2, sy = y & 3;
+        bits[cy][cx] |= BRAILLE_BITS[sy][sx];
+        cols[cy][cx] = cls;
+      }
+      px = x; py = y;
+    }
+  }
+
+  let html = "";
+  for (let r = 0; r < height; r++) {
+    const lbl = r === 0 ? "100%" : r === (height >> 1) ? " 50%" : r === height - 1 ? "  0%" : "    ";
+    html += `<span class="dim">${lbl} │</span>`;
+    for (let c = 0; c < width; c++) {
+      const b = bits[r][c];
+      const ch = b ? String.fromCharCode(0x2800 + b) : " ";
+      html += cols[r][c] ? `<span class="${cols[r][c]}">${ch}</span>` : ch;
+    }
+    html += "\n";
+  }
+  html += `<span class="dim">     └${"─".repeat(width)}</span>\n     `;
+  for (const [label, vals, cls] of series) {
+    const v = vals.length ? vals[vals.length - 1] : 0;
+    html += `<span class="${cls}">●${label}(${Math.round(v * 100)}%)</span> `;
+  }
+  return html;
+}
+
+function renderMapHtml(sim) {
+  const sx = 3, sy = 4;
+  const cols = Math.ceil(sim.w / sx), rows = Math.ceil(sim.h / sy);
+  const sector = new Map();
+  for (let i = 0; i < sim.agents.length; i++) {
+    const a = sim.agents[i];
+    const k = ((a.y / sy) | 0) * cols + ((a.x / sx) | 0);
+    let arr = sector.get(k);
+    if (!arr) { arr = []; sector.set(k, arr); }
+    arr.push(a);
+  }
+  let out = "";
+  for (let ry = 0; ry < rows; ry++) {
+    const y0 = ry * sy, y1 = Math.min(sim.h, y0 + sy);
+    for (let rx = 0; rx < cols; rx++) {
+      const ags = sector.get(ry * cols + rx);
+      if (ags) {
+        const lead = ags[0];
+        const ch = ags.length >= 10 ? "+" : ags.length > 1 ? String(ags.length) : ROLE_GLYPH[lead.role];
+        out += `<span class="${EPIST_CLASS[lead.epist]}">${ch}</span>`;
+      } else {
+        const x0 = rx * sx, x1 = Math.min(sim.w, x0 + sx);
+        let hasMtn = false, hasVal = false, hasHi = false, hasDsrt = false, hasPln = false, hasShal = false;
+        for (let y = y0; y < y1; y++) {
+          for (let x = x0; x < x1; x++) {
+            const t = sim.terrain[y * sim.w + x];
+            if (t === TERRAIN.MTN) hasMtn = true;
+            else if (t === TERRAIN.VAL) hasVal = true;
+            else if (t === TERRAIN.HI) hasHi = true;
+            else if (t === TERRAIN.DSRT) hasDsrt = true;
+            else if (t === TERRAIN.PLN) hasPln = true;
+            else if (t === TERRAIN.SHAL) hasShal = true;
+          }
+        }
+        if (hasMtn) out += `<span class="c-mtn">▲</span>`;
+        else if (hasVal) out += `<span class="c-val">,</span>`;
+        else if (hasHi) out += `<span class="c-hi">^</span>`;
+        else if (hasDsrt) out += `<span class="c-dsrt">░</span>`;
+        else if (hasPln) out += `<span class="c-pln">.</span>`;
+        else if (hasShal) out += `<span class="c-shal">≈</span>`;
+        else out += `<span class="c-sea">~</span>`;
+      }
+    }
+    out += "\n";
+  }
+  out += `<span class="dim">${sim.w}x${sim.h} (${sim.habitableCount.toLocaleString()} land) | ~Sea ≈Shal ,Val .Pln ^Hi ▲Mtn ░Dsrt</span>`;
+  return out;
+}
+
+function renderDashboard(sim, m) {
+  const hist = sim.history;
+  const realityChart = brailleChart([
+    ["L1", hist.map((h) => h.shad), "c-cyan"],
+    ["L2-16D", hist.map((h) => h.mac), "c-emp"],
+    ["Other", hist.map((h) => h.oth), "c-prag"],
+    ["Self", hist.map((h) => h.slf), "c-kuhn"],
+    ["SOLVED", hist.map((h) => h.solved), "hi"],
+  ]);
+  const migChart = brailleChart([
+    ["Pop%", hist.map((h) => Math.min(1, h.pop / sim.maxAgents)), "c-cyan"],
+    ["Expl", hist.map((h) => h.expCov), "c-emp"],
+    ["Coh", hist.map((h) => h.coh), "c-prag"],
+    ["Pol", hist.map((h) => Math.min(1, h.pol)), "c-dogm"],
+  ], 38, 4);
+
+  const tot = Math.max(1, m.pop);
+  const roleStr = ROLES.map((r) => `${r.slice(0, 3)}:${Math.round((m.roleC[r] * 100) / tot)}%`).join(" ");
+  const epistStr = EPISTS.map((e) => `<span class="${EPIST_CLASS[e]}">${e.slice(0, 4)}:${Math.round((m.epistC[e] * 100) / tot)}%</span>`).join(" ");
+  let islStr = "";
+  for (const [id, info] of m.islMap.entries()) {
+    const reg = sim.regimes.get(id);
+    islStr += `#${id}(${info.pop},${reg ? reg.code : "?"},${Math.round((info.mac / info.pop) * 100)}%) `;
+  }
+
+  const evHtml = (sim.events.slice(-4).length ? sim.events.slice(-4) : ["Bootstrapping cave epistemology..."])
+    .map((e) => `<div>${e}</div>`).join("");
+
+  return `
+<div class="dash-grid">
+  <div class="dash-box">
+    <div class="dash-title"><span>WORLD MAP (${sim.presetName} | ${sim.origin.toUpperCase()})</span><span>TICK ${m.tick}/${sim.totalTicks}</span></div>
+${renderMapHtml(sim)}
+  </div>
+  <div class="dash-box">
+    <div class="dash-title"><span>REALITY MODELING (SOLVING THE CAVE)</span><span>TIER ${m.tier.toFixed(2)}/4</span></div>
+Solved: <span class="hi">${progressBar(m.solved)}</span>
+Paradigm: <span class="c-kuhn">${m.domParadigm}</span>  |  Regions: ${m.islCol}/${m.islTot}
+
+${realityChart}
+  </div>
+  <div class="dash-box">
+    <div class="dash-title"><span>DYNAMICS, ECONOMY & CONFLICT</span><span>B/D ${m.births}/${m.deaths}</span></div>
+Explored   <span class="c-emp">${sparkline(hist.map((h) => h.expCov), 18, 0, 1)}</span>  ${(m.expCov * 100).toFixed(1)}%
+Cohesion   <span class="c-prag">${sparkline(hist.map((h) => h.coh), 18, 0, 1)}</span>  ${Math.round(m.coh * 100)}%
+LocalPol   <span class="c-dogm">${sparkline(hist.map((h) => h.pol), 18, 0)}</span>  ${m.pol.toFixed(2)}
+Gifts/Thft <span class="c-emp">${sparkline(hist.map((h) => h.gifts), 18, 0)}</span>  ${m.gifts}/${m.thefts}
+Btl/Conq   <span class="c-dogm">${sparkline(hist.map((h) => h.battles), 18, 0)}</span>  ${m.battles}/${m.conq}
+Excl/G/Reg <span class="c-warn">${sparkline(hist.map((h) => h.excl), 18, 0)}</span>  ${m.excl}/${m.geo}/${m.regS}
+Shifts/Inv <span class="c-kuhn">${sparkline(hist.map((h) => h.inv), 18, 0)}</span>  ${m.shifts}/${m.inv}
+Tex/Eng/Wp <span class="c-cyan">T${m.tex.toFixed(1)} / T${m.eng.toFixed(1)} / T${m.wpn.toFixed(1)}</span>  Sea T${m.sea.toFixed(1)}
+  </div>
+  <div class="dash-box">
+    <div class="dash-title"><span>DEMOGRAPHY, LIFECYCLE & REGIMES</span><span>GEN ${m.meanGen.toFixed(1)} (G${m.maxGen})</span></div>
+${migChart}
+Pop <span class="hi">${m.pop}</span> (Cap~${Math.round(m.cap)}) | F/M ${Math.round(m.fRatio * 100)}/${Math.round((1 - m.fRatio) * 100)}% | J/A/E ${m.juv}/${m.adt}/${m.eld} | Care ${m.care}
+Jobs:  <span class="dim">${roleStr}</span>
+Epist: ${epistStr}
+Isl:   <span class="dim">${islStr.slice(0, 54)}</span>
+  </div>
+</div>
+<div class="events-box"><div class="dash-title"><span>EVENT TELEMETRY</span><span>SANDBOXED LOCAL TTY0</span></div>${evHtml}</div>`;
+}
+
+// ============================================================================
+// SANDBOXED RETRO TERMINAL SHELL CONTROLLER
+// ============================================================================
+const outEl = document.getElementById("term-output");
+const inputEl = document.getElementById("cmd-input");
+const ledSim = document.getElementById("led-sim");
+const simLbl = document.getElementById("sim-state-lbl");
+const statusEl = document.getElementById("status-readout");
+const btnOrigin = document.getElementById("btn-origin");
+const btnScan = document.getElementById("btn-scan");
+
+let timerId = null;
+let originMode = "central";
+const themes = ["", "theme-amber", "theme-cyan"];
+let themeIdx = 0;
+const cmdHistory = [];
+let histPos = -1;
+
+const VIRTUAL_FS = {
+  "README.txt": "PLATO-84 Sandboxed Epistemic Terminal (GitHub Pages Static Runtime).\nAll simulations execute locally in your browser's JS sandbox — zero server or host shell access.",
+  "presets.cfg": Object.entries(PRESETS).map(([k, v]) => `${k.padEnd(22)} :: ${v.desc}`).join("\n"),
+};
+
+function appendLine(text, cls = "") {
+  const div = document.createElement("div");
+  div.className = "term-log-line " + cls;
+  div.textContent = text;
+  outEl.appendChild(div);
+  outEl.scrollTop = outEl.scrollHeight;
+}
+
+function stopSim() {
+  if (timerId !== null) {
+    clearTimeout(timerId);
+    timerId = null;
+    ledSim.className = "led";
+    simLbl.textContent = "HALTED";
+    statusEl.textContent = "HALTED (^C)";
+    appendLine("\n^C [SANDBOX PROCESS TERMINATED]", "dim");
+  }
+}
+
+function toggleOrigin() {
+  originMode = originMode === "central" ? "archipelago" : "central";
+  btnOrigin.textContent = "ORIGIN: " + originMode.toUpperCase();
+}
+
+function cycleTheme() {
+  if (themes[themeIdx]) document.body.classList.remove(themes[themeIdx]);
+  themeIdx = (themeIdx + 1) % themes.length;
+  if (themes[themeIdx]) document.body.classList.add(themes[themeIdx]);
+}
+
+function toggleScanlines() {
+  document.body.classList.toggle("scanlines");
+  btnScan.classList.toggle("active");
+}
+
+function quickRun(preset) {
+  const cmd = `platos-cave --preset ${preset} --origin ${originMode} --ticks 180 --delay 25`;
+  executeCommand(cmd);
+}
+
+function parseFlags(tokens) {
+  const opts = { preset: "mixed_regimes", origin: originMode, ticks: 180, seed: 42, delay: 25 };
+  for (let i = 1; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t === "--preset" && tokens[i + 1]) opts.preset = tokens[++i];
+    else if (t === "--origin" && tokens[i + 1]) opts.origin = tokens[++i];
+    else if (t === "--ticks" && tokens[i + 1]) opts.ticks = Math.max(10, Math.min(2000, parseInt(tokens[++i], 10) || 180));
+    else if (t === "--seed" && tokens[i + 1]) opts.seed = parseInt(tokens[++i], 10) || 42;
+    else if (t === "--delay" && tokens[i + 1]) opts.delay = Math.max(0, Math.min(500, parseInt(tokens[++i], 10) || 0));
+  }
+  return opts;
+}
+
+function executeCommand(raw) {
+  const cmd = raw.trim();
+  if (!cmd) return;
+  cmdHistory.unshift(cmd);
+  histPos = -1;
+  const tokens = cmd.split(/\s+/);
+  const head = tokens[0].toLowerCase();
+
+  if (head === "clear" || head === "cls") { stopSim(); outEl.innerHTML = ""; statusEl.textContent = "READY"; return; }
+  if (head === "stop") { stopSim(); return; }
+  if (head === "theme") { cycleTheme(); appendLine("cave@sandbox:~$ " + cmd, "dim"); appendLine("Phosphor palette switched."); return; }
+
+  stopSim();
+  outEl.innerHTML = "";
+  appendLine("cave@sandbox:~$ " + cmd, "dim");
+
+  if (head === "help") {
+    appendLine("SANDBOXED COMMAND ALLOWLIST:");
+    appendLine("  platos-cave|run --preset <name> --origin <central|archipelago> --ticks <N> --seed <S> --delay <ms>");
+    appendLine("  compare [--origin central|archipelago] [--ticks N] [--seed S]");
+    appendLine("  presets          list available epistemological presets");
+    appendLine("  ls / cat <file>  inspect virtual sandbox files");
+    appendLine("  theme / clear / stop / help");
+    return;
+  }
+  if (head === "presets") { appendLine(VIRTUAL_FS["presets.cfg"]); return; }
+  if (head === "ls") { appendLine(Object.keys(VIRTUAL_FS).join("   ")); return; }
+  if (head === "cat") {
+    const f = tokens[1];
+    appendLine(VIRTUAL_FS[f] || `cat: ${f || ""}: No such sandbox file`, VIRTUAL_FS[f] ? "" : "c-err");
+    return;
+  }
+
+  if (head === "compare") {
+    const opts = parseFlags(tokens);
+    ledSim.className = "led busy"; simLbl.textContent = "SWEEP";
+    appendLine(`Running headless preset comparison (${opts.ticks} ticks, origin=${opts.origin}, seed=${opts.seed})...\n`, "dim");
+    appendLine("PRESET                 SOLVED   L2-16D  EXPL   POP   SHIFTS  GIFTS/THFT  BTL/CONQ  PARADIGM");
+    appendLine("─".repeat(94), "dim");
+    const names = Object.keys(PRESETS);
+    let idx = 0;
+    const nextPreset = () => {
+      if (idx >= names.length) {
+        ledSim.className = "led"; simLbl.textContent = "READY";
+        statusEl.textContent = "COMPARE COMPLETE";
+        return;
+      }
+      const pName = names[idx++];
+      const sim = new CaveSimulation(pName, opts.origin, opts.seed, opts.ticks);
+      let m = null;
+      for (let t = 0; t < opts.ticks; t++) m = sim.step();
+      appendLine(
+        `${pName.padEnd(22)} ${(m.solved * 100).toFixed(1).padStart(5)}%  ${(m.mac * 100).toFixed(1).padStart(5)}%  ${(m.expCov * 100).toFixed(0).padStart(4)}%  ${String(m.pop).padStart(4)}  ${String(m.shifts).padStart(6)}  ${(m.gifts + "/" + m.thefts).padStart(10)}  ${(m.battles + "/" + m.conq).padStart(8)}  ${m.domParadigm}`
+      );
+      timerId = setTimeout(nextPreset, 10);
+    };
+    nextPreset();
+    return;
+  }
+
+  if (head === "run" || head === "platos-cave") {
+    const opts = parseFlags(tokens);
+    if (!PRESETS[opts.preset]) {
+      appendLine(`Unknown preset '${opts.preset}'. Type 'presets' to list valid presets.`, "c-err");
+      return;
+    }
+    const sim = new CaveSimulation(opts.preset, opts.origin, opts.seed, opts.ticks);
+    ledSim.className = "led busy"; simLbl.textContent = "RUNNING";
+    const loop = () => {
+      const m = sim.step();
+      outEl.innerHTML = renderDashboard(sim, m);
+      statusEl.textContent = `TICK ${m.tick}/${opts.ticks} | POP ${m.pop} | SOLVED ${(m.solved * 100).toFixed(1)}%`;
+      if (m.tick < opts.ticks) {
+        timerId = setTimeout(loop, opts.delay);
+      } else {
+        timerId = null;
+        ledSim.className = "led"; simLbl.textContent = "READY";
+        statusEl.textContent = `DONE (${opts.ticks} TICKS | SOLVED ${(m.solved * 100).toFixed(1)}%)`;
+      }
+    };
+    loop();
+    return;
+  }
+
+  appendLine(`sandbox: command not permitted or not found: '${head}' (type 'help')`, "c-err");
+}
+
+inputEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    const v = inputEl.value; inputEl.value = ""; executeCommand(v);
+  } else if (e.key === "ArrowUp") {
+    e.preventDefault();
+    if (histPos + 1 < cmdHistory.length) { histPos++; inputEl.value = cmdHistory[histPos]; }
+  } else if (e.key === "ArrowDown") {
+    e.preventDefault();
+    if (histPos > 0) { histPos--; inputEl.value = cmdHistory[histPos]; }
+    else { histPos = -1; inputEl.value = ""; }
+  } else if (e.key === "c" && e.ctrlKey) {
+    e.preventDefault(); stopSim();
+  }
+});
+
+(function boot() {
+  [
+    "PLATO-84 COMPUTATIONAL EPISTEMOLOGY MAINFRAME  [STATIC GITHUB PAGES EDITION]",
+    "SUBSTRATE: 180x70 ARCHIPELAGO (TYPEDARRAY FLOAT32) + 16D MULTI-STRATUM REALITY",
+    "SANDBOX: STRICT LOCAL BROWSER TTY0 (ALLOWLIST SHELL, ZERO HOST ACCESS)",
+    "──────────────────────────────────────────────────────────────────────────────",
+    "Type 'platos-cave --preset mixed_regimes --origin archipelago --ticks 200'",
+    "or click any hardware button below to launch a live sandboxed simulation.",
+  ].forEach((l, i) => appendLine(l, i < 3 ? "dim" : ""));
+  inputEl.focus();
+})();
+</script>
+</body>
+</html>

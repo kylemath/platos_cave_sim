@@ -1,7 +1,25 @@
 {
   "id": "platos_cave_sim",
-  "title": "Platos Cave Sim",
-  "oneLiner": "Platos Cave Sim project.",
+  "title": "Plato's Cave Sim",
+  "oneLiner": "Multi-level computational epistemology and evolutionary civilization simulator with a retro sandboxed CRT terminal.",
+  "demoUrl": "https://kylemath.github.io/platos_cave_sim/",
+  "screenshot": "https://raw.githubusercontent.com/kylemath/platos_cave_sim/main/screenshot.png",
   "kind": "project",
+  "categories": [
+    "epistemology",
+    "simulation",
+    "agent-based-modeling",
+    "evolution",
+    "science",
+    "retro-terminal"
+  ],
+  "tags": [
+    "epistemology",
+    "simulation",
+    "agent-based-modeling",
+    "evolution",
+    "science",
+    "retro-terminal"
+  ],
   "status": "published"
 }
